@@ -55,10 +55,9 @@
   <!-- LOGIN -->
   <section id="login" class="card" hidden>
     <h1>🔐 Admin do bolão</h1>
-    <p class="muted">Entre com o e-mail e a senha criados no Supabase.</p>
+    <p class="muted">Digite a senha de administrador do bolão.</p>
     <form id="lForm">
-      <input type="email" id="lEmail" placeholder="E-mail" autocomplete="username" required>
-      <input type="password" id="lPass" placeholder="Senha" autocomplete="current-password" required>
+      <input type="password" id="lPass" placeholder="Senha do admin" autocomplete="current-password" required>
       <button type="submit" id="lBtn" style="width:100%">Entrar</button>
     </form>
     <p id="lErr" style="color:var(--bad);min-height:1.4em"></p>
@@ -130,52 +129,33 @@
   const $ = id => document.getElementById(id);
   const API = window.BolaoAPI, VALOR = window.BOLAO.config.valorPalpite;
   const KEY = "bolao_admin_sessao";
-  let sess = null, rows = [], tab = "pendente", cfg = null;
+  let tk = null, rows = [], tab = "pendente", cfg = null;
 
-  const store = { get(){ try{return JSON.parse(sessionStorage.getItem(KEY))}catch(e){return null} },
-                  set(v){ try{ v?sessionStorage.setItem(KEY,JSON.stringify(v)):sessionStorage.removeItem(KEY) }catch(e){} } };
+  const store = { get(){ try{return sessionStorage.getItem(KEY)}catch(e){return null} },
+                  set(v){ try{ v?sessionStorage.setItem(KEY,v):sessionStorage.removeItem(KEY) }catch(e){} } };
   function toast(t, bad){ const m=$("msg"); m.textContent=t; m.style.color=bad?"var(--bad)":"var(--text)"; m.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>m.style.display="none",3800); }
   const fmt = d => new Date(d).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
   const localInput = d => { const x=new Date(d); x.setMinutes(x.getMinutes()-x.getTimezoneOffset()); return x.toISOString().slice(0,16); };
 
-  if(!API.configured){ document.body.innerHTML='<div class="wrap"><div class="card"><h1>Supabase não configurado</h1><p class="muted">Preencha <b>supabase.url</b> e <b>supabase.anonKey</b> no arquivo <b>data.js</b>.</p></div></div>'; return; }
-
   // ---------- autenticação ----------
-  async function login(email, pass){
-    const r = await API.call("POST","/auth/v1/token?grant_type=password",{email,password:pass});
-    setSess(r);
-  }
-  function setSess(r){ sess = { access:r.access_token, refresh:r.refresh_token, exp:Date.now()+(r.expires_in-60)*1000 }; store.set(sess); }
-  async function token(){
-    if(!sess) throw Object.assign(new Error("sem sessão"),{status:401});
-    if(Date.now()>sess.exp){
-      try{ const r=await API.call("POST","/auth/v1/token?grant_type=refresh_token",{refresh_token:sess.refresh}); setSess(r); }
-      catch(e){ logout(); throw Object.assign(new Error("sessão expirada"),{status:401}); }
-    }
-    return sess.access;
-  }
   async function A(method, path, body){
-    try{ return await API.call(method, path, body, await token()); }
+    try{ return await API.call(method, path, body, tk); }
     catch(e){ if(e.status===401){ logout(); } throw e; }
   }
-  function logout(){ sess=null; store.set(null); $("panel").hidden=true; $("login").hidden=false; }
+  function logout(){ tk=null; store.set(null); $("panel").hidden=true; $("login").hidden=false; }
 
   $("lForm").addEventListener("submit", async e=>{
     e.preventDefault(); $("lBtn").disabled=true; $("lErr").textContent="";
-    try{ await login($("lEmail").value.trim(), $("lPass").value); $("lPass").value=""; await abrir(); }
-    catch(err){ $("lErr").textContent = err.status===400 ? "E-mail ou senha incorretos." : "Não foi possível entrar ("+err.message+")."; }
+    try{ const r = await API.call("POST","/api/admin/login",{senha:$("lPass").value}); tk=r.token; store.set(tk); $("lPass").value=""; await abrir(); }
+    catch(err){ $("lErr").textContent = err.status===401 ? "Senha incorreta." : err.status===429 ? "Muitas tentativas. Aguarde alguns minutos." : "Não foi possível entrar ("+err.message+")."; }
     $("lBtn").disabled=false;
   });
   $("btnLogout").onclick = logout;
 
   // ---------- dados ----------
   async function carregar(){
-    const [p, c] = await Promise.all([
-      A("GET","/rest/v1/palpites?select=*&order=criado_em.asc"),
-      A("GET","/rest/v1/config?select=*&id=eq.1")
-    ]);
-    // Se a pessoa logada não for o admin, o banco devolve lista vazia
-    rows = p||[]; cfg = (c&&c[0])||null;
+    const [p, c] = await Promise.all([ A("GET","/api/admin/palpites"), A("GET","/api/admin/config") ]);
+    rows = p||[]; cfg = c||null;
     render();
   }
   async function abrir(){
@@ -218,7 +198,7 @@
         const dt=document.createElement("input"); dt.type="datetime-local"; dt.value=localInput(new Date()); dt.title="Horário do Pix"; dt.style.width="190px"; w.appendChild(dt);
         btn("Aprovar","ok",x=>aprovar(r,dt.value,x)); btn("Recusar","no",x=>muda(r,{status:"recusado"},x,"Recusado"));
       } else {
-        btn("Voltar p/ pendente","g",x=>muda(r,{status:"pendente",pago_em:null},x,"Voltou para pendente"));
+        btn("Voltar p/ pendente","g",x=>muda(r,{status:"pendente"},x,"Voltou para pendente"));
       }
       btn("Excluir","g",x=>excluir(r,x));
       ac.appendChild(w); tr.appendChild(ac);
@@ -231,10 +211,11 @@
   $("btnRefresh").onclick = async()=>{ try{await carregar(); toast("Atualizado");}catch(e){toast("Erro: "+e.message,true);} };
 
   // ---------- ações ----------
+  const msgErro = e => e.code==="numero_ja_aprovado" ? "Esse número já está aprovado para outra pessoa." : "Erro: "+e.message;
   async function muda(r, patch, btn, okMsg){
     btn.disabled=true;
-    try{ await A("PATCH","/rest/v1/palpites?id=eq."+r.id, patch); toast(okMsg); await carregar(); }
-    catch(e){ toast(e.code==="23505" ? "Esse número já está aprovado para outra pessoa." : "Erro: "+e.message, true); btn.disabled=false; }
+    try{ await A("PATCH","/api/admin/palpites/"+r.id, patch); toast(okMsg); await carregar(); }
+    catch(e){ toast(msgErro(e), true); btn.disabled=false; }
   }
   function aprovar(r, dtValue, btn){
     if(!dtValue) return toast("Informe o horário do Pix.",true);
@@ -243,7 +224,7 @@
   async function excluir(r, btn){
     if(!confirm("Excluir o palpite "+r.palpite+" de "+r.nome_informado+"? Isso não pode ser desfeito.")) return;
     btn.disabled=true;
-    try{ await A("DELETE","/rest/v1/palpites?id=eq."+r.id); toast("Excluído"); await carregar(); }
+    try{ await A("DELETE","/api/admin/palpites/"+r.id); toast("Excluído"); await carregar(); }
     catch(e){ toast("Erro: "+e.message,true); btn.disabled=false; }
   }
 
@@ -251,25 +232,25 @@
     e.preventDefault();
     const nome=$("mNome").value.trim(), num=parseInt($("mNum").value,10), pago=$("mPago").value;
     try{
-      await A("POST","/rest/v1/palpites",{nome:API.nomeCurto(nome),nome_informado:nome,palpite:num,status:"aprovado",pago_em:new Date(pago).toISOString()});
-      toast("Adicionado: "+API.nomeCurto(nome)+" · "+num); $("mNome").value=""; $("mNum").value=""; await carregar();
-    }catch(err){ toast(err.code==="23505" ? "Esse número já está aprovado para outra pessoa." : "Erro: "+err.message, true); }
+      const r = await A("POST","/api/admin/palpites",{nome_informado:nome,palpite:num,pago_em:new Date(pago).toISOString()});
+      toast("Adicionado: "+r.nome+" · "+num); $("mNome").value=""; $("mNum").value=""; await carregar();
+    }catch(err){ toast(msgErro(err), true); }
   });
 
   $("bPrazo").onclick = async()=>{
     const v=$("cPrazo").value; if(!v) return toast("Informe a data e hora.",true);
-    try{ await A("PATCH","/rest/v1/config?id=eq.1",{prazo:new Date(v).toISOString()}); toast("Prazo salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
+    try{ await A("PATCH","/api/admin/config",{prazo:new Date(v).toISOString()}); toast("Prazo salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
   };
   $("bRes").onclick = async()=>{
     const v=$("cRes").value.trim();
-    try{ await A("PATCH","/rest/v1/config?id=eq.1",{resultado:v===""?null:parseInt(v,10)}); toast(v===""?"Resultado removido":"Resultado salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
+    try{ await A("PATCH","/api/admin/config",{resultado:v===""?null:parseInt(v,10)}); toast(v===""?"Resultado removido":"Resultado salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
   };
 
   // ---------- início ----------
   $("mPago").value = localInput(new Date());
-  sess = store.get();
-  if(sess) abrir(); else $("login").hidden=false;
-  setInterval(()=>{ const ae=document.activeElement; if(sess && !$("panel").hidden && !(ae && ae.closest && ae.closest("#rows"))) carregar().catch(()=>{}); }, 45000);
+  tk = store.get();
+  if(tk) abrir(); else $("login").hidden=false;
+  setInterval(()=>{ const ae=document.activeElement; if(tk && !$("panel").hidden && !(ae && ae.closest && ae.closest("#rows"))) carregar().catch(()=>{}); }, 45000);
 })();
 </script>
 </body>

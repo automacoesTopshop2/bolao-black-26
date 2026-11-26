@@ -272,7 +272,7 @@
 <script src="api.js"></script>
 <script>
 (function(){
-  const B = window.BOLAO, C = B.config, API = window.BolaoAPI, online = API.configured;
+  const B = window.BOLAO, C = B.config, API = window.BolaoAPI; let online = false;
   const $ = id => document.getElementById(id);
   const brl = n => n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:0});
   const tz = {timeZone:"America/Sao_Paulo"};
@@ -281,7 +281,7 @@
   const fmtT  = d => new Date(d).toLocaleTimeString("pt-BR",{...tz,hour:"2-digit",minute:"2-digit"});
   const apur = new Date(C.apuracao);
 
-  // Estado: vem do banco (Supabase) ou, sem banco, do data.js
+  // Estado: vem do servidor (banco) ou, sem banco, do data.js
   let S = {
     prazo: new Date(C.prazoPalpites),
     resultado: B.resultado == null ? null : B.resultado,
@@ -289,16 +289,14 @@
   };
 
   async function carregar(){
-    if(!online) return;
     try{
-      const [cfg, lista] = await Promise.all([
-        API.call("GET","/rest/v1/config?select=prazo,resultado&id=eq.1"),
-        API.call("POST","/rest/v1/rpc/palpites_publicos",{})
-      ]);
-      if(cfg && cfg[0]){ S.prazo = new Date(cfg[0].prazo); S.resultado = cfg[0].resultado == null ? (B.resultado==null?null:B.resultado) : cfg[0].resultado; }
-      S.palpites = (lista||[]).map(p => ({nome:p.nome, palpite:p.palpite, status:p.status, pagoEm:p.pago_em}));
+      const r = await API.call("GET","/api/public");
+      online = true;
+      S.prazo = new Date(r.prazo);
+      S.resultado = r.resultado == null ? (B.resultado==null?null:B.resultado) : r.resultado;
+      S.palpites = (r.palpites||[]).map(p => ({nome:p.nome, palpite:p.palpite, status:p.status, pagoEm:p.pago_em}));
       $("offline").hidden = true;
-    }catch(e){ console.warn(e); $("offline").hidden = false; }
+    }catch(e){ if(online){ console.warn(e); $("offline").hidden = false; } /* sem servidor: modo arquivo */ }
   }
 
   // ---------- textos fixos ----------
@@ -454,7 +452,7 @@
     if(isNaN(num)) return showForm(ERROS.palpite_invalido,"var(--bad)");
     $("fBtn").disabled=true; showForm("Enviando…");
     try{
-      const r = await API.call("POST","/rest/v1/rpc/enviar_palpite",{p_nome:nome,p_palpite:num});
+      const r = await API.call("POST","/api/palpites",{nome:nome,palpite:num});
       if(r && r.ok){
         showForm("✅ Palpite "+num.toLocaleString("pt-BR")+" enviado como "+r.nome+"! Agora pague o Pix e mande o comprovante no Teams para ser aprovado.","var(--ok)",true);
         $("fNum").value=""; await carregar(); render();
@@ -466,7 +464,7 @@
   // ---------- início ----------
   (async function(){
     await carregar(); render(); tick(); setInterval(tick,1000);
-    if(online) setInterval(async()=>{ await carregar(); render(); }, 60000);
+    setInterval(async()=>{ if(online){ await carregar(); render(); } }, 60000);
   })();
 })();
 </script>

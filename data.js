@@ -3,13 +3,6 @@
 // ============================================================
 
 window.BOLAO = {
-  // Preencha com os dados do seu projeto Supabase (Settings > API).
-  // Enquanto estiver vazio, o site funciona em "modo arquivo" (lista abaixo).
-  supabase: {
-    url: "",     // ex.: "https://abcdxyz.supabase.co"
-    anonKey: "", // chave "anon public" / "publishable" (pode ficar pública)
-  },
-
   config: {
     valorPalpite: 10, // R$ por palpite
     // Datas com fuso de São Paulo (-03:00)
@@ -35,11 +28,11 @@ window.BOLAO = {
   // Ex.: resultado: 9187   (deixe null enquanto não apurado)
   resultado: null,
 
-  // MODO ARQUIVO (só usado se o Supabase acima estiver vazio).
-  // Um item por palpite. "nome" = primeiro nome + inicial do sobrenome (ex.: "Lucas O.")
+  // MODO ARQUIVO: só é usado se o site rodar sem o servidor (ex.: GitHub Pages).
+  // Um item por palpite. "nome" = primeiro nome + inicial do sobrenome (ex.: "Maria S.")
   // para NÃO expor nome completo no site público.
   // "pago": true quando o Pix cair.  "pagoEm": horário do Pix (desempata números/empates).
   palpites: [
-    // { nome: "Lucas O.", palpite: 8100, pago: true, pagoEm: "2026-11-26T09:15:00-03:00" },
+    // { nome: "Maria S.", palpite: 8100, pago: true, pagoEm: "2026-11-26T09:15:00-03:00" },
   ],
 };
