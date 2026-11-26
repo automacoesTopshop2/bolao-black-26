@@ -43,5 +43,5 @@ payload = (
 )
 payload += crc16(payload)
 
-segno.make(payload, error="m").save("assets/pix-qr.svg", scale=8, border=2, dark="#111111")
+segno.make(payload, error="m").save("assets/pix-qr.svg", scale=8, border=4, dark="#111111")
 print(payload)

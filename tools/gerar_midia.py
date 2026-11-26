@@ -10,6 +10,8 @@ from playwright.sync_api import sync_playwright
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 PLACEHOLDER = "https://SEU-USUARIO.github.io/bolao-black-friday/"
+PIX_COPIA_COLA = ("00020101021226360014br.gov.bcb.pix011444839391000108520400005303986540510.005802BR5925"
+                  "LORSHOP COMERCIO VAREJIST6009SAO PAULO62070503***63045C04")
 ARQ_URL = RAIZ / "tools" / "site-url.txt"
 
 url_antiga = ARQ_URL.read_text().strip() if ARQ_URL.exists() else PLACEHOLDER
@@ -26,11 +28,13 @@ html = html.replace(url_antiga, url) if url_antiga in html else html
 idx.write_text(html)
 
 # ---- QR codes ----
-pix_svg = (RAIZ / "assets" / "pix-qr.svg").read_text()
-pix_svg = re.sub(r"<\?xml[^>]*\?>", "", pix_svg)
-site_svg = ""
-if tem_url:
-    site_svg = segno.make(url, error="m").svg_inline(scale=8, border=1, dark="#111111", light="#ffffff")
+import base64
+def qr_img(texto):
+    # <img> com data URI: escala certinho (svg inline sem viewBox ficava cortado)
+    uri = segno.make(texto, error="m").svg_data_uri(scale=8, border=4, dark="#111111", light="#ffffff")
+    return f'<img src="{uri}" alt="QR Code">'
+pix_svg = qr_img(PIX_COPIA_COLA)
+site_svg = qr_img(url) if tem_url else ""
 
 # ---- favicon ----
 (RAIZ / "assets" / "favicon.svg").write_text(
@@ -86,7 +90,7 @@ h1{{font-size:40pt;line-height:1.02;margin:4mm 0 0;letter-spacing:-1px;font-weig
 .qrs{{display:grid;grid-template-columns:1fr 1fr;gap:8mm;margin-bottom:5mm}}
 .qrbox{{border:.6mm solid #ddd;border-radius:6mm;text-align:center;padding:4mm}}
 .qr{{width:46mm;height:46mm;margin:0 auto 3mm}}
-.qr svg{{width:100%;height:100%}}
+.qr img{{width:100%;height:100%;display:block}}
 .qr.nolink{{border:.5mm dashed #999;display:grid;place-items:center;font-size:14pt;color:#666;font-weight:700}}
 .qrbox b{{display:block;font-size:15pt}}
 .qrbox span{{font-size:10.5pt;color:#555}}
