@@ -13,8 +13,8 @@
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="Bolão Black Friday Topshop 2026 🎯">
 <meta property="og:description" content="Quantos pedidos vão cair? Palpite de R$ 10, quem chegar mais perto leva tudo. Garanta seu número!">
-<meta property="og:url" content="https://SEU-USUARIO.github.io/bolao-black-friday/">
-<meta property="og:image" content="https://SEU-USUARIO.github.io/bolao-black-friday/assets/og-image.png">
+<meta property="og:url" content="https://automacoestopshop2.github.io/bolao-black-26/">
+<meta property="og:image" content="https://automacoestopshop2.github.io/bolao-black-26/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -106,6 +106,14 @@
   .hbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
   .hrow b{text-align:right;font-variant-numeric:tabular-nums}
   .hrow span{color:var(--muted);font-weight:700}
+  /* formulario */
+  .form{display:grid;grid-template-columns:2fr 1fr auto;gap:10px;align-items:end}
+  @media(max-width:720px){.form{grid-template-columns:1fr}}
+  .form label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+  .form input{width:100%}
+  #fMsg{margin:12px 0 0;font-weight:600;min-height:1.4em}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .note{font-size:.88rem;color:var(--muted);margin:10px 0 0}
   /* vencedor */
   .winner{text-align:center;border:2px solid var(--accent);
     background:linear-gradient(180deg,rgba(255,212,0,.14),transparent)}
@@ -130,6 +138,7 @@
 <main class="wrap">
 
   <!-- Status / contagem -->
+  <div class="alert" id="offline" hidden style="margin-top:18px">Não consegui carregar os palpites agora. Atualize a página em instantes.</div>
   <section class="card status" id="status">
     <div id="phase" class="pill open">—</div>
     <div class="label" id="phaseLabel" style="margin-top:10px"></div>
@@ -196,9 +205,21 @@
           <button id="copyChave">Copiar chave</button>
           <button id="copyCola" class="ghost">Copiar Pix copia e cola</button>
         </div>
-        <p class="muted" style="font-size:.9rem;margin:12px 0 0">Depois de pagar, mande o comprovante e o número escolhido no grupo do Teams.</p>
+        <p class="muted" style="font-size:.9rem;margin:12px 0 0">Depois de enviar o palpite e pagar, mande o comprovante no grupo do Teams para o organizador aprovar.</p>
       </div>
     </div>
+  </section>
+
+  <!-- Enviar palpite -->
+  <section class="card" id="formCard">
+    <h2>✍️ Enviar meu palpite</h2>
+    <form id="fForm" class="form" autocomplete="off">
+      <div><label for="fNome">Seu nome</label><input type="text" id="fNome" maxlength="80" placeholder="Ex.: Lucas de Oliveira Rosa" required></div>
+      <div><label for="fNum">Palpite (pedidos)</label><input type="number" id="fNum" min="1" max="999999" step="1" inputmode="numeric" placeholder="Ex.: 8100" required></div>
+      <button type="submit" id="fBtn">Enviar</button>
+    </form>
+    <p id="fMsg"></p>
+    <p class="note">Seu palpite entra como <b>pendente</b> e só vale depois do Pix e da aprovação do organizador. No site aparece apenas seu primeiro nome e a inicial do sobrenome.</p>
   </section>
 
   <!-- Histórico -->
@@ -248,33 +269,46 @@
 </footer>
 
 <script src="data.js"></script>
+<script src="api.js"></script>
 <script>
 (function(){
-  const B = window.BOLAO, C = B.config;
+  const B = window.BOLAO, C = B.config, API = window.BolaoAPI, online = API.configured;
   const $ = id => document.getElementById(id);
   const brl = n => n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:0});
   const tz = {timeZone:"America/Sao_Paulo"};
-  const fmtDT = iso => new Date(iso).toLocaleString("pt-BR",{...tz,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).replace(",", " às");
-  const fmtD  = iso => new Date(iso).toLocaleDateString("pt-BR",{...tz,weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"});
-  const fmtT  = iso => new Date(iso).toLocaleTimeString("pt-BR",{...tz,hour:"2-digit",minute:"2-digit"});
+  const fmtDT = d => new Date(d).toLocaleString("pt-BR",{...tz,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).replace(",", " às");
+  const fmtD  = d => new Date(d).toLocaleDateString("pt-BR",{...tz,day:"2-digit",month:"2-digit",year:"numeric"});
+  const fmtT  = d => new Date(d).toLocaleTimeString("pt-BR",{...tz,hour:"2-digit",minute:"2-digit"});
+  const apur = new Date(C.apuracao);
 
-  const prazo = new Date(C.prazoPalpites), apur = new Date(C.apuracao);
-  const palpites = (B.palpites||[]).map((p,i)=>({...p,_i:i}));
-  const pagos = palpites.filter(p=>p.pago);
-  const premio = pagos.length * C.valorPalpite;
+  // Estado: vem do banco (Supabase) ou, sem banco, do data.js
+  let S = {
+    prazo: new Date(C.prazoPalpites),
+    resultado: B.resultado == null ? null : B.resultado,
+    palpites: (B.palpites||[]).map(p => ({nome:p.nome, palpite:p.palpite, status:p.pago?"aprovado":"pendente", pagoEm:p.pagoEm||null}))
+  };
+
+  async function carregar(){
+    if(!online) return;
+    try{
+      const [cfg, lista] = await Promise.all([
+        API.call("GET","/rest/v1/config?select=prazo,resultado&id=eq.1"),
+        API.call("POST","/rest/v1/rpc/palpites_publicos",{})
+      ]);
+      if(cfg && cfg[0]){ S.prazo = new Date(cfg[0].prazo); S.resultado = cfg[0].resultado == null ? (B.resultado==null?null:B.resultado) : cfg[0].resultado; }
+      S.palpites = (lista||[]).map(p => ({nome:p.nome, palpite:p.palpite, status:p.status, pagoEm:p.pago_em}));
+      $("offline").hidden = true;
+    }catch(e){ console.warn(e); $("offline").hidden = false; }
+  }
 
   // ---------- textos fixos ----------
   $("rValor").textContent = brl(C.valorPalpite);
-  $("rPrazo").textContent = fmtDT(C.prazoPalpites);
   $("rApur").textContent  = fmtDT(C.apuracao);
-  $("rIni").textContent   = fmtD(C.inicioContagem).split(", ").pop() + " " + fmtT(C.inicioContagem);
-  $("rFim").textContent   = fmtT(C.fimContagem) + " do dia " + new Date(C.fimContagem).toLocaleDateString("pt-BR",{...tz,day:"2-digit",month:"2-digit",year:"numeric"});
+  $("rIni").textContent   = fmtD(C.inicioContagem) + " às " + fmtT(C.inicioContagem);
+  $("rFim").textContent   = fmtT(C.fimContagem) + " do dia " + fmtD(C.fimContagem);
   $("pixNome").textContent = C.pix.favorecido;
   $("pixChave").textContent = C.pix.chave;
   $("pixValor").textContent = brl(C.valorPalpite) + " por palpite";
-  $("stPrize").textContent = brl(premio);
-  $("stPaid").textContent = pagos.length;
-  $("stPending").textContent = palpites.length - pagos.length;
 
   // ---------- copiar ----------
   function copy(text, btn){
@@ -289,9 +323,9 @@
   function tick(){
     const now = new Date(), ph = $("phase"), lb = $("phaseLabel");
     let target = null;
-    if(now < prazo){ ph.className="pill open"; ph.textContent="Palpites abertos"; lb.textContent="Encerra em:"; target = prazo; }
+    if(now < S.prazo){ ph.className="pill open"; ph.textContent="Palpites abertos"; lb.textContent="Encerra em:"; target = S.prazo; }
     else if(now < apur){ ph.className="pill closed"; ph.textContent="Palpites encerrados"; lb.textContent="Apuração do resultado em:"; target = apur; }
-    else if(B.resultado==null){ ph.className="pill wait"; ph.textContent="Aguardando resultado do Tiny"; lb.textContent="O vencedor aparece aqui assim que o total for apurado."; }
+    else if(S.resultado==null){ ph.className="pill wait"; ph.textContent="Aguardando resultado do Tiny"; lb.textContent="O vencedor aparece aqui assim que o total for apurado."; }
     else { ph.className="pill closed"; ph.textContent="Bolão encerrado"; lb.textContent="Confira o vencedor abaixo."; }
     $("clock").hidden = !target;
     if(target){
@@ -300,43 +334,59 @@
       $("cd").textContent=d; $("ch").textContent=String(h).padStart(2,"0");
       $("cm").textContent=String(m).padStart(2,"0"); $("cs").textContent=String(s).padStart(2,"0");
     }
+    // formulário
+    const aberto = online && now < S.prazo;
+    $("fBtn").disabled = !aberto; $("fNome").disabled = !aberto; $("fNum").disabled = !aberto;
+    if(!online) showForm("O envio de palpites pelo site ainda não está ativo. Mande seu número no grupo do Teams.");
+    else if(!aberto && !$("fMsg").dataset.keep) showForm("Os palpites foram encerrados.");
   }
-  tick(); setInterval(tick,1000);
+  function showForm(msg, cor, keep){ const m=$("fMsg"); m.textContent=msg; m.style.color=cor||"var(--muted)"; if(keep) m.dataset.keep="1"; else delete m.dataset.keep; }
 
-  // ---------- duplicados ----------
-  const byNum = {};
-  palpites.forEach(p=>(byNum[p.palpite] = byNum[p.palpite]||[]).push(p));
-  const dups = Object.entries(byNum).filter(([,a])=>a.length>1);
-  if(dups.length){
-    const el=$("dupAlert"); el.hidden=false;
-    el.textContent = "⚠️ Números repetidos: " + dups.map(([n,a])=>n+" ("+a.map(x=>x.nome).join(", ")+")").join(" · ") + ". Vale quem pagou primeiro.";
-  }
-
-  // ---------- resultado / ranking ----------
-  const hasResult = B.resultado!=null && !isNaN(B.resultado);
-  let winnerIdx = null;
-  palpites.forEach(p=>p.diff = hasResult ? Math.abs(B.resultado - p.palpite) : null);
-  if(hasResult){
-    const t = p => p.pagoEm ? new Date(p.pagoEm).getTime() : Infinity;
-    const elig = pagos.slice().sort((a,b)=> a.diff-b.diff || t(a)-t(b) || a._i-b._i);
-    if(elig.length){
-      const w = elig[0]; winnerIdx = w._i;
-      $("winnerBox").hidden=false;
-      $("wResult").textContent = B.resultado.toLocaleString("pt-BR");
-      $("wName").textContent = w.nome;
-      $("wGuess").textContent = w.palpite.toLocaleString("pt-BR");
-      $("wDiff").textContent = w.diff===0 ? "0 — acertou na mosca! 🎯" : w.diff.toLocaleString("pt-BR");
-      $("wPrize").textContent = "Leva " + brl(premio);
-    }
-    $("thDiff").hidden=false;
-  }
-
-  // ---------- tabela ----------
-  let sortK = hasResult ? "diff" : "palpite", sortAsc = true;
+  // ---------- lista / ranking ----------
+  let sortK = "palpite", sortAsc = true, winnerIdx = null, LIST = [];
   const norm = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+
   function render(){
+    LIST = S.palpites.map((p,i)=>({...p,_i:i,pago:p.status==="aprovado"}));
+    const pagos = LIST.filter(p=>p.pago);
+    const premio = pagos.length * C.valorPalpite;
+    $("rPrazo").textContent = fmtDT(S.prazo);
+    $("stPrize").textContent = brl(premio);
+    $("stPaid").textContent = pagos.length;
+    $("stPending").textContent = LIST.length - pagos.length;
+
+    // números disputados (mais de um pedido, nenhum aprovado ainda)
+    const byNum = {};
+    LIST.forEach(p=>(byNum[p.palpite]=byNum[p.palpite]||[]).push(p));
+    const disp = Object.entries(byNum).filter(([,a])=>a.length>1 && !a.some(x=>x.pago));
+    const el=$("dupAlert"); el.hidden = !disp.length;
+    if(disp.length) el.textContent = "⚠️ Números pedidos por mais de uma pessoa: " + disp.map(([n,a])=>n+" ("+a.map(x=>x.nome).join(", ")+")").join(" · ") + ". Vale quem pagar primeiro.";
+
+    // resultado / vencedor
+    const hasResult = S.resultado!=null && !isNaN(S.resultado);
+    winnerIdx = null;
+    LIST.forEach(p=>p.diff = hasResult ? Math.abs(S.resultado - p.palpite) : null);
+    $("winnerBox").hidden = true; $("thDiff").hidden = !hasResult;
+    if(hasResult){
+      const t = p => p.pagoEm ? new Date(p.pagoEm).getTime() : Infinity;
+      const elig = pagos.slice().sort((a,b)=> a.diff-b.diff || t(a)-t(b) || a._i-b._i);
+      if(elig.length){
+        const w = elig[0]; winnerIdx = w._i;
+        $("winnerBox").hidden=false;
+        $("wResult").textContent = S.resultado.toLocaleString("pt-BR");
+        $("wName").textContent = w.nome;
+        $("wGuess").textContent = w.palpite.toLocaleString("pt-BR");
+        $("wDiff").textContent = w.diff===0 ? "0 — acertou na mosca! 🎯" : w.diff.toLocaleString("pt-BR");
+        $("wPrize").textContent = "Leva " + brl(premio);
+      }
+    }
+    if(hasResult && sortK==="palpite" && !render.sorted){ sortK="diff"; render.sorted=true; }
+    renderTable(hasResult);
+  }
+
+  function renderTable(hasResult){
     const q = norm($("search").value.trim());
-    let list = palpites.filter(p => !q || norm(p.nome).includes(q) || String(p.palpite).includes(q));
+    let list = LIST.filter(p => !q || norm(p.nome).includes(q) || String(p.palpite).includes(q));
     const val = p => sortK==="pos" ? p._i : sortK==="pago" ? (p.pago?0:1) : p[sortK];
     list.sort((a,b)=>{ const x=val(a), y=val(b);
       const r = typeof x==="string" ? x.localeCompare(y,"pt-BR") : x-y;
@@ -344,22 +394,20 @@
     const tb = $("rows"); tb.innerHTML="";
     list.forEach(p=>{
       const tr=document.createElement("tr"); if(p._i===winnerIdx) tr.className="win";
-      const cells=[p._i+1, p.nome, p.palpite.toLocaleString("pt-BR")];
-      cells.forEach((v,i)=>{ const td=document.createElement("td"); td.textContent=(p._i===winnerIdx && i===1)?"🏆 "+v:v; if(i===2) td.className="num"; tr.appendChild(td); });
+      [p._i+1, p.nome, p.palpite.toLocaleString("pt-BR")].forEach((v,i)=>{
+        const td=document.createElement("td"); td.textContent=(p._i===winnerIdx && i===1)?"🏆 "+v:v; if(i===2) td.className="num"; tr.appendChild(td); });
       if(hasResult){ const td=document.createElement("td"); td.className="num"; td.textContent=p.diff.toLocaleString("pt-BR"); tr.appendChild(td); }
       const td=document.createElement("td"); const b=document.createElement("span");
       b.className="badge "+(p.pago?"sim":"nao"); b.textContent=p.pago?"Pago":"Pendente"; td.appendChild(b); tr.appendChild(td);
       tb.appendChild(tr);
     });
     $("empty").hidden = list.length>0;
-    if(!palpites.length) $("empty").textContent="Nenhum palpite por aqui ainda. Seja o primeiro! 🚀";
-    else if(!list.length) $("empty").textContent="Nada encontrado.";
+    $("empty").textContent = !LIST.length ? "Nenhum palpite por aqui ainda. Seja o primeiro! 🚀" : "Nada encontrado.";
   }
   document.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{
-    const k=th.dataset.k; if(sortK===k) sortAsc=!sortAsc; else {sortK=k; sortAsc=true;} render();
+    const k=th.dataset.k; if(sortK===k) sortAsc=!sortAsc; else {sortK=k; sortAsc=true;} render.sorted=true; renderTable(S.resultado!=null);
   });
-  $("search").addEventListener("input",render);
-  render();
+  $("search").addEventListener("input",()=>renderTable(S.resultado!=null));
 
   // ---------- histórico ----------
   const hist = B.historico||[];
@@ -381,15 +429,44 @@
   function check(){
     const v = parseInt($("checkInput").value,10), m=$("checkMsg");
     if(isNaN(v)){ m.style.color="var(--muted)"; m.textContent="Digite um número válido."; return; }
-    const hit = palpites.filter(p=>p.palpite===v);
-    const paid = hit.find(p=>p.pago);
-    if(paid){ m.style.color="var(--bad)"; m.textContent="❌ O "+v.toLocaleString("pt-BR")+" já foi pago por "+paid.nome.replace(/\.$/,"")+". Escolha outro."; }
-    else if(hit.length){ m.style.color="var(--warn)"; m.textContent="⏳ O "+v.toLocaleString("pt-BR")+" foi reservado por "+hit[0].nome+", mas o Pix ainda não caiu. Quem pagar primeiro leva."; }
-    else if(new Date()>=prazo){ m.style.color="var(--bad)"; m.textContent="O prazo de palpites já encerrou."; }
-    else { m.style.color="var(--ok)"; m.textContent="✅ O "+v.toLocaleString("pt-BR")+" está livre! Pague o Pix para garantir."; }
+    const hit = LIST.filter(p=>p.palpite===v), paid = hit.find(p=>p.pago), n = v.toLocaleString("pt-BR");
+    if(paid){ m.style.color="var(--bad)"; m.textContent="❌ O "+n+" já foi pago por "+paid.nome.replace(/\.$/,"")+". Escolha outro."; }
+    else if(hit.length){ m.style.color="var(--warn)"; m.textContent="⏳ O "+n+" já tem pedido de "+hit[0].nome.replace(/\.$/,"")+", mas o Pix ainda não foi aprovado. Quem pagar primeiro leva."; }
+    else if(new Date()>=S.prazo){ m.style.color="var(--bad)"; m.textContent="O prazo de palpites já encerrou."; }
+    else { m.style.color="var(--ok)"; m.textContent="✅ O "+n+" está livre! Envie seu palpite e pague o Pix para garantir."; }
   }
   $("checkBtn").onclick=check;
   $("checkInput").addEventListener("keydown",e=>{ if(e.key==="Enter") check(); });
+
+  // ---------- enviar palpite ----------
+  const ERROS = {
+    prazo_encerrado:"Os palpites foram encerrados.",
+    nome_invalido:"Digite seu nome (pelo menos 2 letras).",
+    palpite_invalido:"Digite um número de palpite válido.",
+    numero_ocupado:"Esse número já foi pago por outra pessoa. Escolha outro.",
+    ja_enviado:"Você já enviou esse mesmo número. Aguarde a aprovação.",
+    muitos_pendentes:"Você já tem muitos palpites pendentes. Aguarde a aprovação dos anteriores."
+  };
+  $("fForm").addEventListener("submit", async e=>{
+    e.preventDefault();
+    const nome=$("fNome").value, num=parseInt($("fNum").value,10);
+    if(isNaN(num)) return showForm(ERROS.palpite_invalido,"var(--bad)");
+    $("fBtn").disabled=true; showForm("Enviando…");
+    try{
+      const r = await API.call("POST","/rest/v1/rpc/enviar_palpite",{p_nome:nome,p_palpite:num});
+      if(r && r.ok){
+        showForm("✅ Palpite "+num.toLocaleString("pt-BR")+" enviado como "+r.nome+"! Agora pague o Pix e mande o comprovante no Teams para ser aprovado.","var(--ok)",true);
+        $("fNum").value=""; await carregar(); render();
+      } else showForm("❌ "+(ERROS[r && r.erro]||"Não foi possível enviar. Tente de novo."),"var(--bad)",true);
+    }catch(err){ console.warn(err); showForm("❌ Erro de conexão. Tente de novo em instantes.","var(--bad)",true); }
+    $("fBtn").disabled = !(online && new Date()<S.prazo);
+  });
+
+  // ---------- início ----------
+  (async function(){
+    await carregar(); render(); tick(); setInterval(tick,1000);
+    if(online) setInterval(async()=>{ await carregar(); render(); }, 60000);
+  })();
 })();
 </script>
 </body>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin · Bolão Topshop</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<style>
+  :root{--bg:#0c0c0e;--card:#17171b;--card2:#1f1f25;--line:#2b2b33;--text:#f4f4f6;--muted:#9a9aa6;
+    --accent:#ffd400;--accent-ink:#141400;--ok:#3ddc84;--warn:#ff9f43;--bad:#ff5c5c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:18px}
+  h1{font-size:1.5rem;margin:6px 0 2px} h2{font-size:1.1rem;margin:0 0 12px}
+  .muted{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(4,1fr)}
+  @media(max-width:760px){.grid{grid-template-columns:1fr 1fr}}
+  .stat{background:var(--card2);border-radius:10px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:1.6rem;color:var(--accent)}
+  .stat small{color:var(--muted)}
+  input,select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+  input:focus{outline:2px solid var(--accent);border-color:transparent}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:7px 12px;font-weight:700;background:var(--accent);color:var(--accent-ink)}
+  button.g{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+  button.ok{background:var(--ok);color:#06210f} button.no{background:var(--bad);color:#2a0606}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+  .row label{display:block;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .tabs button{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+  .tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+  td.n{font-weight:800;font-variant-numeric:tabular-nums;font-size:1.05rem}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .badge{font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+  .b-pendente{background:rgba(255,159,67,.15);color:var(--warn)}
+  .b-aprovado{background:rgba(61,220,132,.15);color:var(--ok)}
+  .b-recusado{background:rgba(255,92,92,.15);color:var(--bad)}
+  .disp{color:var(--warn);font-size:.8rem}
+  #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 18px;border-radius:10px;max-width:90vw;display:none;z-index:9}
+  #login{max-width:380px;margin:12vh auto}
+  #login input{width:100%;margin-bottom:10px}
+  .tw{overflow-x:auto}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- LOGIN -->
+  <section id="login" class="card" hidden>
+    <h1>🔐 Admin do bolão</h1>
+    <p class="muted">Entre com o e-mail e a senha criados no Supabase.</p>
+    <form id="lForm">
+      <input type="email" id="lEmail" placeholder="E-mail" autocomplete="username" required>
+      <input type="password" id="lPass" placeholder="Senha" autocomplete="current-password" required>
+      <button type="submit" id="lBtn" style="width:100%">Entrar</button>
+    </form>
+    <p id="lErr" style="color:var(--bad);min-height:1.4em"></p>
+  </section>
+
+  <!-- PAINEL -->
+  <main id="panel" hidden>
+    <div class="top">
+      <div><h1>Admin · Bolão Black Friday 2026</h1><div class="muted">Aprove os palpites depois de conferir o Pix no extrato.</div></div>
+      <div class="row"><button class="g" id="btnRefresh">Atualizar</button><button class="g" id="btnLogout">Sair</button></div>
+    </div>
+
+    <section class="card">
+      <div class="grid">
+        <div class="stat"><b id="sPend">0</b><small>Pendentes</small></div>
+        <div class="stat"><b id="sApr">0</b><small>Aprovados</small></div>
+        <div class="stat"><b id="sRec">0</b><small>Recusados</small></div>
+        <div class="stat"><b id="sPrize">R$ 0</b><small>Prêmio (aprovados)</small></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Palpites</h2>
+      <div class="tabs" id="tabs">
+        <button data-t="pendente" class="on">Pendentes</button>
+        <button data-t="aprovado">Aprovados</button>
+        <button data-t="recusado">Recusados</button>
+        <button data-t="todos">Todos</button>
+      </div>
+      <input type="search" id="q" placeholder="Buscar por nome ou número…" style="width:100%;margin-bottom:10px">
+      <div class="tw">
+        <table>
+          <thead><tr><th>Quem enviou</th><th>Aparece como</th><th>Palpite</th><th>Enviado</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="muted" id="empty" hidden>Nada por aqui.</p>
+    </section>
+
+    <section class="card">
+      <h2>Adicionar palpite já pago (manual)</h2>
+      <form id="mForm" class="row">
+        <div><label>Nome completo</label><input id="mNome" required maxlength="80" style="width:240px"></div>
+        <div><label>Palpite</label><input id="mNum" type="number" min="1" max="999999" required style="width:120px"></div>
+        <div><label>Horário do Pix</label><input id="mPago" type="datetime-local" required></div>
+        <button type="submit">Adicionar como aprovado</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Prazo e resultado</h2>
+      <div class="row">
+        <div><label>Prazo dos palpites</label><input id="cPrazo" type="datetime-local"></div>
+        <button id="bPrazo">Salvar prazo</button>
+        <div style="width:24px"></div>
+        <div><label>Resultado (total de pedidos válidos)</label><input id="cRes" type="number" min="0" placeholder="vazio = não apurado" style="width:200px"></div>
+        <button id="bRes">Salvar resultado</button>
+      </div>
+      <p class="muted" style="margin-bottom:0">O resultado só deve ser preenchido na apuração (02/12, 12:00). O vencedor aparece sozinho no site.</p>
+    </section>
+  </main>
+</div>
+<div id="msg"></div>
+
+<script src="data.js"></script>
+<script src="api.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const API = window.BolaoAPI, VALOR = window.BOLAO.config.valorPalpite;
+  const KEY = "bolao_admin_sessao";
+  let sess = null, rows = [], tab = "pendente", cfg = null;
+
+  const store = { get(){ try{return JSON.parse(sessionStorage.getItem(KEY))}catch(e){return null} },
+                  set(v){ try{ v?sessionStorage.setItem(KEY,JSON.stringify(v)):sessionStorage.removeItem(KEY) }catch(e){} } };
+  function toast(t, bad){ const m=$("msg"); m.textContent=t; m.style.color=bad?"var(--bad)":"var(--text)"; m.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>m.style.display="none",3800); }
+  const fmt = d => new Date(d).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  const localInput = d => { const x=new Date(d); x.setMinutes(x.getMinutes()-x.getTimezoneOffset()); return x.toISOString().slice(0,16); };
+
+  if(!API.configured){ document.body.innerHTML='<div class="wrap"><div class="card"><h1>Supabase não configurado</h1><p class="muted">Preencha <b>supabase.url</b> e <b>supabase.anonKey</b> no arquivo <b>data.js</b>.</p></div></div>'; return; }
+
+  // ---------- autenticação ----------
+  async function login(email, pass){
+    const r = await API.call("POST","/auth/v1/token?grant_type=password",{email,password:pass});
+    setSess(r);
+  }
+  function setSess(r){ sess = { access:r.access_token, refresh:r.refresh_token, exp:Date.now()+(r.expires_in-60)*1000 }; store.set(sess); }
+  async function token(){
+    if(!sess) throw Object.assign(new Error("sem sessão"),{status:401});
+    if(Date.now()>sess.exp){
+      try{ const r=await API.call("POST","/auth/v1/token?grant_type=refresh_token",{refresh_token:sess.refresh}); setSess(r); }
+      catch(e){ logout(); throw Object.assign(new Error("sessão expirada"),{status:401}); }
+    }
+    return sess.access;
+  }
+  async function A(method, path, body){
+    try{ return await API.call(method, path, body, await token()); }
+    catch(e){ if(e.status===401){ logout(); } throw e; }
+  }
+  function logout(){ sess=null; store.set(null); $("panel").hidden=true; $("login").hidden=false; }
+
+  $("lForm").addEventListener("submit", async e=>{
+    e.preventDefault(); $("lBtn").disabled=true; $("lErr").textContent="";
+    try{ await login($("lEmail").value.trim(), $("lPass").value); $("lPass").value=""; await abrir(); }
+    catch(err){ $("lErr").textContent = err.status===400 ? "E-mail ou senha incorretos." : "Não foi possível entrar ("+err.message+")."; }
+    $("lBtn").disabled=false;
+  });
+  $("btnLogout").onclick = logout;
+
+  // ---------- dados ----------
+  async function carregar(){
+    const [p, c] = await Promise.all([
+      A("GET","/rest/v1/palpites?select=*&order=criado_em.asc"),
+      A("GET","/rest/v1/config?select=*&id=eq.1")
+    ]);
+    // Se a pessoa logada não for o admin, o banco devolve lista vazia
+    rows = p||[]; cfg = (c&&c[0])||null;
+    render();
+  }
+  async function abrir(){
+    $("login").hidden=true; $("panel").hidden=false;
+    try{ await carregar(); } catch(e){ if(e.status!==401) toast("Erro ao carregar: "+e.message,true); }
+  }
+
+  // ---------- tela ----------
+  function render(){
+    const cnt = s => rows.filter(r=>r.status===s).length;
+    $("sPend").textContent=cnt("pendente"); $("sApr").textContent=cnt("aprovado"); $("sRec").textContent=cnt("recusado");
+    $("sPrize").textContent=(cnt("aprovado")*VALOR).toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:0});
+    if(cfg){
+      if(document.activeElement!==$("cPrazo")) $("cPrazo").value = localInput(cfg.prazo);
+      if(document.activeElement!==$("cRes")) $("cRes").value = cfg.resultado==null ? "" : cfg.resultado;
+    }
+    document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.t===tab));
+    const q = $("q").value.trim().toLowerCase();
+    const list = rows.filter(r => (tab==="todos"||r.status===tab) &&
+      (!q || r.nome_informado.toLowerCase().includes(q) || r.nome.toLowerCase().includes(q) || String(r.palpite).includes(q)));
+    const byNum = {}; rows.filter(r=>r.status==="pendente").forEach(r=>(byNum[r.palpite]=byNum[r.palpite]||[]).push(r));
+    const aprov = new Set(rows.filter(r=>r.status==="aprovado").map(r=>r.palpite));
+    const tb=$("rows"); tb.innerHTML="";
+    list.forEach(r=>{
+      const tr=document.createElement("tr");
+      const td=(txt,cls)=>{const c=document.createElement("td"); if(cls)c.className=cls; c.textContent=txt; tr.appendChild(c); return c;};
+      td(r.nome_informado); td(r.nome); td(r.palpite.toLocaleString("pt-BR"),"n");
+      td(fmt(r.criado_em));
+      const st=document.createElement("td"); const b=document.createElement("span"); b.className="badge b-"+r.status;
+      b.textContent = r.status==="aprovado" ? "Aprovado "+(r.pago_em?"· Pix "+fmt(r.pago_em):"") : r.status[0].toUpperCase()+r.status.slice(1);
+      st.appendChild(b);
+      if(r.status==="pendente"){
+        if(byNum[r.palpite].length>1){ const d=document.createElement("div"); d.className="disp"; d.textContent="⚠ disputa: "+byNum[r.palpite].map(x=>x.nome_informado.split(" ")[0]).join(" × "); st.appendChild(d); }
+        if(aprov.has(r.palpite)){ const d=document.createElement("div"); d.className="disp"; d.textContent="⚠ número já aprovado"; st.appendChild(d); }
+      }
+      tr.appendChild(st);
+      const ac=document.createElement("td"); const w=document.createElement("div"); w.className="acts";
+      const btn=(t,cls,fn)=>{const x=document.createElement("button"); x.textContent=t; if(cls)x.className=cls; x.onclick=()=>fn(x); w.appendChild(x); return x;};
+      if(r.status==="pendente"){
+        const dt=document.createElement("input"); dt.type="datetime-local"; dt.value=localInput(new Date()); dt.title="Horário do Pix"; dt.style.width="190px"; w.appendChild(dt);
+        btn("Aprovar","ok",x=>aprovar(r,dt.value,x)); btn("Recusar","no",x=>muda(r,{status:"recusado"},x,"Recusado"));
+      } else {
+        btn("Voltar p/ pendente","g",x=>muda(r,{status:"pendente",pago_em:null},x,"Voltou para pendente"));
+      }
+      btn("Excluir","g",x=>excluir(r,x));
+      ac.appendChild(w); tr.appendChild(ac);
+      tb.appendChild(tr);
+    });
+    $("empty").hidden = list.length>0;
+  }
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{tab=b.dataset.t; render();});
+  $("q").addEventListener("input",render);
+  $("btnRefresh").onclick = async()=>{ try{await carregar(); toast("Atualizado");}catch(e){toast("Erro: "+e.message,true);} };
+
+  // ---------- ações ----------
+  async function muda(r, patch, btn, okMsg){
+    btn.disabled=true;
+    try{ await A("PATCH","/rest/v1/palpites?id=eq."+r.id, patch); toast(okMsg); await carregar(); }
+    catch(e){ toast(e.code==="23505" ? "Esse número já está aprovado para outra pessoa." : "Erro: "+e.message, true); btn.disabled=false; }
+  }
+  function aprovar(r, dtValue, btn){
+    if(!dtValue) return toast("Informe o horário do Pix.",true);
+    muda(r,{status:"aprovado",pago_em:new Date(dtValue).toISOString()},btn,"Aprovado: "+r.nome+" · "+r.palpite);
+  }
+  async function excluir(r, btn){
+    if(!confirm("Excluir o palpite "+r.palpite+" de "+r.nome_informado+"? Isso não pode ser desfeito.")) return;
+    btn.disabled=true;
+    try{ await A("DELETE","/rest/v1/palpites?id=eq."+r.id); toast("Excluído"); await carregar(); }
+    catch(e){ toast("Erro: "+e.message,true); btn.disabled=false; }
+  }
+
+  $("mForm").addEventListener("submit", async e=>{
+    e.preventDefault();
+    const nome=$("mNome").value.trim(), num=parseInt($("mNum").value,10), pago=$("mPago").value;
+    try{
+      await A("POST","/rest/v1/palpites",{nome:API.nomeCurto(nome),nome_informado:nome,palpite:num,status:"aprovado",pago_em:new Date(pago).toISOString()});
+      toast("Adicionado: "+API.nomeCurto(nome)+" · "+num); $("mNome").value=""; $("mNum").value=""; await carregar();
+    }catch(err){ toast(err.code==="23505" ? "Esse número já está aprovado para outra pessoa." : "Erro: "+err.message, true); }
+  });
+
+  $("bPrazo").onclick = async()=>{
+    const v=$("cPrazo").value; if(!v) return toast("Informe a data e hora.",true);
+    try{ await A("PATCH","/rest/v1/config?id=eq.1",{prazo:new Date(v).toISOString()}); toast("Prazo salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
+  };
+  $("bRes").onclick = async()=>{
+    const v=$("cRes").value.trim();
+    try{ await A("PATCH","/rest/v1/config?id=eq.1",{resultado:v===""?null:parseInt(v,10)}); toast(v===""?"Resultado removido":"Resultado salvo"); await carregar(); }catch(e){toast("Erro: "+e.message,true);}
+  };
+
+  // ---------- início ----------
+  $("mPago").value = localInput(new Date());
+  sess = store.get();
+  if(sess) abrir(); else $("login").hidden=false;
+  setInterval(()=>{ const ae=document.activeElement; if(sess && !$("panel").hidden && !(ae && ae.closest && ae.closest("#rows"))) carregar().catch(()=>{}); }, 45000);
+})();
+</script>
+</body>
+</html>

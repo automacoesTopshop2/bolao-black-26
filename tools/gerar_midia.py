@@ -53,9 +53,9 @@ font-family:system-ui,'Segoe UI',Arial,sans-serif;position:relative;overflow:hid
 </body></html>"""
 
 passos = [
-    ("1", "Escolha seu número", "Confira no site se ele está livre."),
+    ("1", "Envie seu palpite no site", "Escaneie o QR, confira se o número está livre e envie."),
     ("2", "Pague o Pix de R$ 10", "Quem paga primeiro garante o número."),
-    ("3", "Avise no Teams", "Mande o comprovante e o número escolhido."),
+    ("3", "Mande o comprovante no Teams", "O palpite fica pendente até ser aprovado."),
 ]
 passos_html = "".join(
     f'<div class="step"><i>{n}</i><div><b>{t}</b><span>{d}</span></div></div>' for n, t, d in passos
